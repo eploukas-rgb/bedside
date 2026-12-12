@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bedside</title>
+  <style>
+    body {
+      margin: 0;
+      height: 100vh;
+      background: black;
+      font-family: -apple-system, Helvetica, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    #time { font-size: 30vw; font-weight: 200; }
+    #date { font-size: 6vw; opacity: 0.6; }
+    #extras { margin-top: 4vw; }
+    #weather { font-size: 5vw; opacity: 0.85; }
+    #sun { font-size: 4vw; opacity: 0.6; margin-top: 1vw; }
+  </style>
+</head>
+<body>
+  <div id="time">--:--</div>
+  <div id="date"></div>
+  <div id="extras">
+    <div id="weather">Loading weather...</div>
+    <div id="sun"></div>
+  </div>
+
+  <script>
+    // Settings: change these to adjust the look
+    const DAY_COLOUR = "#16918b";
+    const NIGHT_COLOUR = "#ff3b30";
+    const NIGHT_BRIGHTNESS = 0.4;
+    const NIGHT_STARTS = 22;
+    const NIGHT_ENDS = 7;
+
+    // Location for the weather (roughly SE16)
+    const LATITUDE = 51.50;
+    const LONGITUDE = -0.06;
+
+    // Turns the weather service's code numbers into words
+    const WEATHER_WORDS = {
+      0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast",
+      45: "Fog", 48: "Fog",
+      51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle",
+      61: "Light rain", 63: "Rain", 65: "Heavy rain",
+      71: "Light snow", 73: "Snow", 75: "Heavy snow",
+      80: "Showers", 81: "Showers", 82: "Heavy showers",
+      95: "Thunderstorm"
+    };
+
+    function updateClock() {
+      const now = new Date();
+      const hour = now.getHours();
+
+      if (hour >= NIGHT_STARTS || hour < NIGHT_ENDS) {
+        document.body.style.color = NIGHT_COLOUR;
+        document.body.style.opacity = NIGHT_BRIGHTNESS;
+        document.getElementById("extras").style.display = "none";
+      } else {
+        document.body.style.color = DAY_COLOUR;
+        document.body.style.opacity = 1;
+        document.getElementById("extras").style.display = "block";
+      }
+
+      document.getElementById("time").textContent =
+        now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+      document.getElementById("date").textContent =
+        now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+    }
+
+    async function updateWeather() {
+      const url = "https://api.open-meteo.com/v1/forecast"
+        + "?latitude=" + LATITUDE
+        + "&longitude=" + LONGITUDE
+        + "&current=temperature_2m,weather_code"
+        + "&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset"
+        + "&timezone=Europe%2FLondon&forecast_days=1";
+
+      try {
+        const response = await fetch(url);
+        const data = await response.json();
+
+        const temp = Math.round(data.current.temperature_2m);
+        const words = WEATHER_WORDS[data.current.weather_code] || "";
+        const high = Math.round(data.daily.temperature_2m_max[0]);
+        const low = Math.round(data.daily.temperature_2m_min[0]);
+        const sunrise = data.daily.sunrise[0].slice(11, 16);
+        const sunset = data.daily.sunset[0].slice(11, 16);
+
+        document.getElementById("weather").textContent =
+          temp + "° " + words + " · H " + high + "° L " + low + "°";
+        document.getElementById("sun").textContent =
+          "Sunrise " + sunrise + " · Sunset " + sunset;
+      } catch (error) {
+        document.getElementById("weather").textContent = "Weather unavailable";
+      }
+    }
+
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    updateWeather();
+    setInterval(updateWeather, 15 * 60 * 1000);
+  </script>
+</body>
+</html>
