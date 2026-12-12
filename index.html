@@ -9,27 +9,55 @@
       margin: 0;
       height: 100vh;
       background: black;
-      font-family: -apple-system, Helvetica, sans-serif;
+      font-family: -apple-system, Roboto, Helvetica, sans-serif;
       display: flex;
-      flex-direction: column;
+      flex-direction: row;
       align-items: center;
       justify-content: center;
-      text-align: center;
+      gap: 6vw;
+      overflow: hidden;
     }
-    #time { font-size: 30vw; font-weight: 200; }
-    #date { font-size: 6vw; opacity: 0.6; }
-    #extras { margin-top: 4vw; }
-    #weather { font-size: 5vw; opacity: 0.85; }
-    #sun { font-size: 4vw; opacity: 0.6; margin-top: 1vw; }
+
+    /* Left side: the clock */
+    #clock { text-align: center; }
+    #time { font-size: 42vh; font-weight: 200; line-height: 1; }
+    #date { font-size: 7vh; opacity: 0.6; margin-top: 2vh; }
+
+    /* Right side: the weather */
+    #extras {
+      border-left: 2px solid currentColor;
+      padding-left: 5vw;
+    }
+    #temp { font-size: 18vh; font-weight: 200; line-height: 1; }
+    #conditions { font-size: 6vh; margin-top: 1vh; }
+    #highlow { font-size: 5vh; opacity: 0.7; margin-top: 1vh; }
+    #sun { font-size: 4.5vh; opacity: 0.5; margin-top: 4vh; line-height: 1.5; }
+
+    #hint {
+      position: fixed;
+      bottom: 4vh;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 4vh;
+      opacity: 0.4;
+    }
   </style>
 </head>
 <body>
-  <div id="time">--:--</div>
-  <div id="date"></div>
+  <div id="clock">
+    <div id="time">--:--</div>
+    <div id="date"></div>
+  </div>
+
   <div id="extras">
-    <div id="weather">Loading weather...</div>
+    <div id="temp">--°</div>
+    <div id="conditions">Loading weather...</div>
+    <div id="highlow"></div>
     <div id="sun"></div>
   </div>
+
+  <div id="hint">Tap to start</div>
 
   <script>
     // Settings: change these to adjust the look
@@ -93,14 +121,45 @@
         const sunrise = data.daily.sunrise[0].slice(11, 16);
         const sunset = data.daily.sunset[0].slice(11, 16);
 
-        document.getElementById("weather").textContent =
-          temp + "° " + words + " · H " + high + "° L " + low + "°";
-        document.getElementById("sun").textContent =
-          "Sunrise " + sunrise + " · Sunset " + sunset;
+        document.getElementById("temp").textContent = temp + "°";
+        document.getElementById("conditions").textContent = words;
+        document.getElementById("highlow").textContent = "H " + high + "°  ·  L " + low + "°";
+        document.getElementById("sun").innerHTML =
+          "Sunrise " + sunrise + "<br>Sunset " + sunset;
       } catch (error) {
-        document.getElementById("weather").textContent = "Weather unavailable";
+        document.getElementById("conditions").textContent = "Weather unavailable";
       }
     }
+
+    // Keeps the phone's screen from going to sleep
+    async function keepScreenOn() {
+      try {
+        await navigator.wakeLock.request("screen");
+      } catch (error) {
+        console.log("Could not keep the screen on: " + error);
+      }
+    }
+
+    // When you tap the screen: go full screen, turn sideways, keep the screen on, hide the hint
+    document.body.addEventListener("click", async function () {
+      if (!document.fullscreenElement) {
+        try {
+          await document.documentElement.requestFullscreen();
+          await screen.orientation.lock("landscape");
+        } catch (error) {
+          console.log("Full screen or landscape failed: " + error);
+        }
+      }
+      keepScreenOn();
+      document.getElementById("hint").style.display = "none";
+    });
+
+    // The phone drops the keep-awake setting when you leave the page, so ask again on return
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") {
+        keepScreenOn();
+      }
+    });
 
     updateClock();
     setInterval(updateClock, 1000);
