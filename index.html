@@ -20,15 +20,24 @@
 
     /* Left side: the clock */
     #clock { text-align: center; }
-    #time { font-size: 42vh; font-weight: 200; line-height: 1; }
+    #time { font-size: 40vh; font-weight: 200; line-height: 1; }
     #date { font-size: 7vh; opacity: 0.6; margin-top: 2vh; }
+    #nameday { font-size: 5vh; opacity: 0.45; margin-top: 2vh; }
 
     /* Right side: the weather */
     #extras {
       border-left: 2px solid currentColor;
       padding-left: 5vw;
     }
+    .temp-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 4vw;
+    }
     #temp { font-size: 18vh; font-weight: 200; line-height: 1; }
+    #battery { font-size: 4vh; opacity: 0.6; margin-top: 1vh; }
+    #battery.low { color: #ffb347; opacity: 1; }
     #conditions { font-size: 6vh; margin-top: 1vh; }
     #highlow { font-size: 5vh; opacity: 0.7; margin-top: 1vh; }
     #sun { font-size: 4.5vh; opacity: 0.5; margin-top: 3vh; line-height: 1.5; }
@@ -62,10 +71,14 @@
   <div id="clock">
     <div id="time">--:--</div>
     <div id="date"></div>
+    <div id="nameday" class="day-only"></div>
   </div>
 
-  <div id="extras">
-    <div id="temp">--°</div>
+  <div id="extras" class="day-only">
+    <div class="temp-row">
+      <div id="temp">--°</div>
+      <div id="battery"></div>
+    </div>
     <div id="conditions">Loading weather...</div>
     <div id="highlow"></div>
     <div id="sun"></div>
@@ -75,6 +88,7 @@
 
   <div id="hint">Tap to start</div>
 
+  <script src="namedays.js"></script>
   <script>
     // Settings: change these to adjust the look
     const DAY_COLOUR = "#16918b";
@@ -105,15 +119,20 @@
       const now = new Date();
       const hour = now.getHours();
 
-      if (hour >= NIGHT_STARTS || hour < NIGHT_ENDS) {
+      const isNight = hour >= NIGHT_STARTS || hour < NIGHT_ENDS;
+
+      if (isNight) {
         document.body.style.color = NIGHT_COLOUR;
         document.body.style.opacity = NIGHT_BRIGHTNESS;
-        document.getElementById("extras").style.display = "none";
       } else {
         document.body.style.color = DAY_COLOUR;
         document.body.style.opacity = 1;
-        document.getElementById("extras").style.display = "block";
       }
+
+      // Hide everything marked "day-only" at night, show it during the day
+      document.querySelectorAll(".day-only").forEach(function (element) {
+        element.style.display = isNight ? "none" : "";
+      });
 
       document.getElementById("time").textContent =
         now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -174,6 +193,88 @@
       }
     }
 
+    // Works out the date of Orthodox Easter for a given year (valid 1900 to 2099)
+    function orthodoxEaster(year) {
+      const a = year % 4;
+      const b = year % 7;
+      const c = year % 19;
+      const d = (19 * c + 15) % 30;
+      const e = (2 * a + 4 * b - d + 34) % 7;
+      const month = Math.floor((d + e + 114) / 31);
+      const day = ((d + e + 114) % 31) + 1;
+      // That gives the old (Julian) calendar date; add 13 days for today's calendar
+      return new Date(year, month - 1, day + 13);
+    }
+
+    function addDays(date, days) {
+      return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+    }
+
+    function sameDay(a, b) {
+      return a.toDateString() === b.toDateString();
+    }
+
+    function updateNameday() {
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+      // Fixed name days, looked up by "day/month", e.g. "17/12"
+      const key = String(today.getDate()).padStart(2, "0") + "/"
+        + String(today.getMonth() + 1).padStart(2, "0");
+      let names = FIXED_NAMEDAYS[key] || [];
+
+      // Name days that move with Easter
+      const easter = orthodoxEaster(today.getFullYear());
+      const daysFromEaster = Math.round((today - easter) / (24 * 60 * 60 * 1000));
+      names = (EASTER_NAMEDAYS[daysFromEaster] || []).concat(names);
+
+      // Saint George (23 April) and Saint Mark (25 April) move to just after Easter
+      // in years when their date falls on or before Easter Sunday
+      let george = new Date(today.getFullYear(), 3, 23);
+      if (george <= easter) george = addDays(easter, 1);
+      if (sameDay(today, george)) names = ["Γεώργιος", "Γεωργία"].concat(names);
+
+      let mark = new Date(today.getFullYear(), 3, 25);
+      if (mark <= easter) mark = addDays(easter, 2);
+      if (sameDay(today, mark)) names = ["Μάρκος"].concat(names);
+
+      const element = document.getElementById("nameday");
+      if (names.length > 0) {
+        element.textContent = "Γιορτάζουν: " + names.slice(0, 3).join(", ");
+      } else {
+        element.textContent = "";
+      }
+    }
+
+    // Shows the phone's battery level, and keeps it up to date
+    async function startBattery() {
+      const element = document.getElementById("battery");
+
+      // Some browsers (such as Safari) don't share the battery level
+      if (!navigator.getBattery) {
+        element.style.display = "none";
+        return;
+      }
+
+      const battery = await navigator.getBattery();
+
+      function showBattery() {
+        const level = Math.round(battery.level * 100);
+        element.textContent = (battery.charging ? "⚡ " : "") + level + "%";
+
+        // Amber when it's low and not charging
+        if (level < 20 && !battery.charging) {
+          element.classList.add("low");
+        } else {
+          element.classList.remove("low");
+        }
+      }
+
+      showBattery();
+      battery.addEventListener("levelchange", showBattery);
+      battery.addEventListener("chargingchange", showBattery);
+    }
+
     // Keeps the phone's screen from going to sleep
     async function keepScreenOn() {
       try {
@@ -215,6 +316,11 @@
 
     updateTfl();
     setInterval(updateTfl, 5 * 60 * 1000);
+
+    updateNameday();
+    setInterval(updateNameday, 60 * 60 * 1000);
+
+    startBattery();
   </script>
 </body>
 </html>
